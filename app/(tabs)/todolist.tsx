@@ -1,12 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 import {
-    Alert,
-    FlatList,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  FlatList,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
@@ -27,9 +27,7 @@ export default function TodoListScreen() {
   const [inputValue, setInputValue] = useState("");
   const [loading, setLoading] = useState(true);
   const textColor = useThemeColor({}, "text");
-  const backgroundColor = useThemeColor({}, "background");
 
-  // Load todos from AsyncStorage when app starts
   useEffect(() => {
     loadTodos();
   }, []);
@@ -40,9 +38,9 @@ export default function TodoListScreen() {
       if (data) {
         setTodos(JSON.parse(data));
       }
-      setLoading(false);
     } catch (error) {
       Alert.alert("Error", "Gagal memuat todo list");
+    } finally {
       setLoading(false);
     }
   };
@@ -81,14 +79,50 @@ export default function TodoListScreen() {
     saveTodos(newTodos);
   };
 
-  const deleteTodo = (id: string) => {
+  const deleteTodo = async (id: string) => {
     Alert.alert("Konfirmasi", "Hapus todo ini?", [
-      { text: "Batal", onPress: () => {}, style: "cancel" },
+      { text: "Batal", style: "cancel" },
       {
         text: "Hapus",
-        onPress: () => {
-          const newTodos = todos.filter((todo) => todo.id !== id);
-          saveTodos(newTodos);
+        onPress: async () => {
+          try {
+            // Filter todos untuk menghapus yang sesuai ID
+            const updatedTodos = todos.filter((todo) => todo.id !== id);
+
+            // Simpan ke AsyncStorage DULU
+            await AsyncStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify(updatedTodos),
+            );
+
+            // Baru update state SETELAH storage berhasil
+            setTodos(updatedTodos);
+
+            Alert.alert("Sukses", "Todo berhasil dihapus!");
+          } catch (error) {
+            Alert.alert("Error", "Gagal menghapus todo. Coba lagi!");
+            console.error("Delete error:", error);
+          }
+        },
+        style: "destructive",
+      },
+    ]);
+  };
+  // --- FITUR TAMBAHAN: HAPUS SEMUA ---
+  const clearAllTodos = () => {
+    if (todos.length === 0) return;
+
+    Alert.alert("Hapus Semua", "Yakin ingin menghapus semua tugas?", [
+      { text: "Batal", style: "cancel" },
+      {
+        text: "Hapus Semua",
+        onPress: async () => {
+          try {
+            await AsyncStorage.removeItem(STORAGE_KEY);
+            setTodos([]);
+          } catch (error) {
+            Alert.alert("Error", "Gagal mengosongkan storage");
+          }
         },
         style: "destructive",
       },
@@ -107,17 +141,13 @@ export default function TodoListScreen() {
           {item.completed ? "✓" : "○"}
         </ThemedText>
       </TouchableOpacity>
+
       <ThemedText
-        style={[
-          styles.todoText,
-          item.completed && {
-            textDecorationLine: "line-through",
-            opacity: 0.5,
-          },
-        ]}
+        style={[styles.todoText, item.completed && styles.completedText]}
       >
         {item.text}
       </ThemedText>
+
       <TouchableOpacity
         style={styles.deleteButtonContainer}
         onPress={() => deleteTodo(item.id)}
@@ -130,19 +160,18 @@ export default function TodoListScreen() {
   return (
     <ThemedView style={styles.container}>
       <ThemedView style={styles.header}>
-        <ThemedText type="title">My Todo List</ThemedText>
+        <View style={styles.titleRow}>
+          <ThemedText type="title">My Todo List</ThemedText>
+          <TouchableOpacity onPress={clearAllTodos}>
+            <ThemedText style={styles.clearText}>Clear All</ThemedText>
+          </TouchableOpacity>
+        </View>
         <ThemedText style={styles.subtitle}>{todos.length} tasks</ThemedText>
       </ThemedView>
 
       <ThemedView style={styles.inputContainer}>
         <TextInput
-          style={[
-            styles.input,
-            {
-              color: textColor,
-              borderColor: textColor,
-            },
-          ]}
+          style={[styles.input, { color: textColor, borderColor: textColor }]}
           placeholder="Add a new todo..."
           placeholderTextColor={textColor}
           value={inputValue}
@@ -156,19 +185,20 @@ export default function TodoListScreen() {
 
       {loading ? (
         <ThemedText style={styles.loadingText}>Loading...</ThemedText>
-      ) : todos.length === 0 ? (
-        <ThemedView style={styles.emptyContainer}>
-          <ThemedText style={styles.emptyText}>No todos yet!</ThemedText>
-          <ThemedText style={styles.emptySubtext}>
-            Add one to get started
-          </ThemedText>
-        </ThemedView>
       ) : (
         <FlatList
           data={todos}
           renderItem={renderTodoItem}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContainer}
+          ListEmptyComponent={
+            <ThemedView style={styles.emptyContainer}>
+              <ThemedText style={styles.emptyText}>No todos yet!</ThemedText>
+              <ThemedText style={styles.emptySubtext}>
+                Add one to get started
+              </ThemedText>
+            </ThemedView>
+          }
         />
       )}
     </ThemedView>
@@ -176,24 +206,16 @@ export default function TodoListScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  header: {
-    marginBottom: 24,
-  },
-  subtitle: {
-    fontSize: 14,
-    opacity: 0.7,
-    marginTop: 4,
-  },
-  inputContainer: {
+  container: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
+  header: { marginBottom: 24 },
+  titleRow: {
     flexDirection: "row",
-    marginBottom: 20,
-    gap: 8,
+    justifyContent: "space-between",
+    alignItems: "center",
   },
+  clearText: { color: "#F44336", fontWeight: "bold" },
+  subtitle: { fontSize: 14, opacity: 0.7, marginTop: 4 },
+  inputContainer: { flexDirection: "row", marginBottom: 20, gap: 8 },
   input: {
     flex: 1,
     borderWidth: 1,
@@ -205,23 +227,15 @@ const styles = StyleSheet.create({
   addButton: {
     backgroundColor: "#2196F3",
     paddingHorizontal: 20,
-    paddingVertical: 10,
     borderRadius: 8,
     justifyContent: "center",
   },
-  addButtonText: {
-    color: "white",
-    fontWeight: "bold",
-    fontSize: 16,
-  },
-  listContainer: {
-    paddingBottom: 20,
-  },
+  addButtonText: { color: "white", fontWeight: "bold", fontSize: 16 },
+  listContainer: { paddingBottom: 20 },
   todoItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 12,
+    padding: 12,
     marginBottom: 8,
     borderWidth: 1,
     borderRadius: 8,
@@ -233,44 +247,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  checkboxText: {
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  todoText: {
-    flex: 1,
-    fontSize: 16,
-  },
+  checkboxText: { fontSize: 20, fontWeight: "bold" },
+  todoText: { flex: 1, fontSize: 16 },
+  completedText: { textDecorationLine: "line-through", opacity: 0.5 },
   deleteButtonContainer: {
     backgroundColor: "#F44336",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 4,
-    justifyContent: "center",
-    alignItems: "center",
-    minWidth: 60,
   },
-  deleteButton: {
-    color: "white",
-    fontWeight: "bold",
-    fontSize: 12,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginBottom: 8,
-  },
-  emptySubtext: {
-    fontSize: 14,
-    opacity: 0.6,
-  },
-  loadingText: {
-    textAlign: "center",
-    marginTop: 20,
-  },
+  deleteButton: { color: "white", fontWeight: "bold", fontSize: 12 },
+  emptyContainer: { marginTop: 100, alignItems: "center" },
+  emptyText: { fontSize: 18, fontWeight: "bold", marginBottom: 8 },
+  emptySubtext: { fontSize: 14, opacity: 0.6 },
+  loadingText: { textAlign: "center", marginTop: 20 },
 });
